@@ -1,0 +1,465 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==============================================
+// MODERN SCHEMA (New Node.js App Structure)
+// ==============================================
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  role      Role     @default(RACER)
+  firstName String?
+  lastName  String?
+  phone     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  participants Participant[]
+
+  @@map("users_modern")
+}
+
+model Race {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  startTime   DateTime
+  endTime     DateTime?
+  status      RaceStatus @default(DRAFT)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  participants     Participant[]
+  checkpoints      Checkpoint[]
+  legs            Leg[]
+
+  @@map("races")
+}
+
+model Participant {
+  id         String            @id @default(cuid())
+  raceId     String
+  userId     String
+  teamNumber String?
+  status     ParticipantStatus @default(REGISTERED)
+  timeIn     DateTime?
+  timeOut    DateTime?
+  scratched  Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  // Relations
+  race           Race             @relation(fields: [raceId], references: [id], onDelete: Cascade)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkpointTimes CheckpointTime[]
+
+  @@unique([raceId, userId])
+  @@map("participants_modern")
+}
+
+model Leg {
+  id        String   @id @default(cuid())
+  raceId    String
+  name      String
+  sequence  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  race        Race         @relation(fields: [raceId], references: [id], onDelete: Cascade)
+  checkpoints Checkpoint[]
+
+  @@unique([raceId, sequence])
+  @@map("legs_modern")
+}
+
+model Checkpoint {
+  id             String   @id @default(cuid())
+  raceId         String
+  legId          String
+  name           String
+  checkpointNumber Int
+  latitude       Float?
+  longitude      Float?
+  milesToNext    Float    @default(0)
+  milesFromStart Float    @default(0)
+  isMandatory    Boolean  @default(false)
+  hasFood        Boolean  @default(false)
+  hasFuel        Boolean  @default(false)
+  layoverMandatory Boolean @default(false)
+  description    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  race            Race             @relation(fields: [raceId], references: [id], onDelete: Cascade)
+  leg             Leg              @relation(fields: [legId], references: [id], onDelete: Cascade)
+  checkpointTimes CheckpointTime[]
+
+  @@unique([raceId, checkpointNumber])
+  @@map("checkpoints_modern")
+}
+
+model CheckpointTime {
+  id            String          @id @default(cuid())
+  participantId String
+  checkpointId  String
+  actionType    CheckpointAction
+  timestamp     DateTime
+  actionTime    String?         // Duration format (HH:MM:SS)
+  onLayover     Boolean         @default(false)
+  layoverHours  Int?
+  scratched     Boolean         @default(false)
+  note          String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  // Relations
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  checkpoint  Checkpoint  @relation(fields: [checkpointId], references: [id], onDelete: Cascade)
+
+  @@unique([participantId, checkpointId, actionType])
+  @@map("checkpoint_times")
+}
+
+// ==============================================
+// LEGACY SCHEMA (Imported MySQL Data)
+// ==============================================
+
+// Legacy Users (imported from MySQL)
+model LegacyUser {
+  id            String  @id
+  firstName     String  @map("firstName")
+  lastName      String  @map("lastName")
+  passwordNonce String  @map("passwordNonce")
+  passwordData  String  @map("passwordData")
+  role          String
+
+  @@map("users")
+}
+
+// Legacy Events (races in old system)
+model Event {
+  id                Int       @id @default(autoincrement())
+  name              String
+  archived          Int       @default(0)
+  regClosed         DateTime? @map("regClosed")
+  totalLayoverHours Int       @default(0) @map("totalLayoverHours")
+
+  // Relations
+  teams             Team[]
+  legs              LegacyLeg[]
+  checkpointActions LegacyCheckpointAction[]
+  raceResults       RaceResult[]
+
+  @@map("events")
+}
+
+// Legacy Participants
+model LegacyParticipant {
+  id                 Int       @id @default(autoincrement())
+  firstName          String    @map("firstName")
+  middleName         String?   @map("middleName")
+  lastName           String    @map("lastName")
+  suffix             String?
+  email              String    @unique
+  passwordNonce      String    @map("passwordNonce")
+  passwordData       String    @map("passwordData")
+  dateOfBirth        DateTime? @map("dateOfBirth")
+  hometown           String?
+  equipmentMakeId    Int?      @map("equipmentMakeId")
+  equipmentModel     String?   @map("equipmentModel")
+  equipmentCc        String?   @map("equipmentCc")
+  personalBio        String?   @map("personalBio")
+  address1           String?
+  address2           String?
+  city               String?
+  state              String?
+  postalCode         String?   @map("postalCode")
+  spouse             String?
+  employer           String?
+  jobTitle           String?   @map("jobTitle")
+  personalSponsors   String?   @map("personalSponsors")
+  otherRaceHistory   String?   @map("otherRaceHistory")
+  completedBio       Int       @default(0) @map("completedBio")
+  completedPhoto     Int       @default(0) @map("completedPhoto")
+  completedSponsors  Int       @default(0) @map("completedSponsors")
+  completedHistory   Int       @default(0) @map("completedHistory")
+  imgPath            String?   @map("imgPath")
+  imgBytes           Int?      @map("imgBytes")
+
+  // Relations
+  equipmentMake         EquipmentMake?        @relation(fields: [equipmentMakeId], references: [id])
+  teamParticipants      TeamParticipant[]
+  participantSponsors   ParticipantSponsor[]
+  participantHistory    ParticipantHistory[]
+  participantAudits     ParticipantAudit[]
+
+  @@map("participants")
+}
+
+// Legacy Teams
+model Team {
+  id               Int      @id @default(autoincrement())
+  eventId          Int      @map("eventId")
+  teamNumber       Int      @map("teamNumber")
+  startingPosition Int?     @map("startingPosition")
+  splitTime        Unsupported("interval")   @map("splitTime") // INTERVAL type
+  adjustmentTime   Unsupported("interval")   @map("adjustmentTime") // INTERVAL type
+  totalMiles       Int      @map("totalMiles")
+  milesPerHour     Decimal  @map("milesPerHour") @db.Decimal(9, 2)
+
+  // Relations
+  event            Event                @relation(fields: [eventId], references: [id])
+  teamParticipants TeamParticipant[]
+  teamSponsors     TeamSponsor[]
+  raceResults      RaceResult[]
+
+  @@map("teams")
+}
+
+// Legacy Legs
+model LegacyLeg {
+  id        Int    @id @default(autoincrement())
+  eventId   Int    @map("eventId")
+  sortOrder Int    @map("sortOrder")
+  name      String
+
+  // Relations
+  event            Event               @relation(fields: [eventId], references: [id])
+  checkpoints      LegacyCheckpoint[]
+
+  @@map("legs")
+}
+
+// Legacy Checkpoints
+model LegacyCheckpoint {
+  id                 Int      @id @default(autoincrement())
+  legId              Int      @map("legId")
+  checkpointNumber   Int      @map("checkpointNumber")
+  name               String
+  lat                Decimal  @default(0.000000) @db.Decimal(10, 6)
+  lng                Decimal  @default(0.000000) @db.Decimal(10, 6)
+  milesToNext        Decimal  @default(0.00) @map("milesToNext") @db.Decimal(10, 2)
+  milesFromStart     Int      @default(0) @map("milesFromStart")
+  isMandatory        Int      @default(0) @map("isMandatory")
+  hasFood            Int      @default(0) @map("hasFood")
+  hasFuel            Int      @default(0) @map("hasFuel")
+  layoverMandatory   Int      @default(0) @map("layoverMandatory")
+  description        String?
+  ceremonial         Int      @default(0)
+  imageUrl           String?  @map("imageUrl")
+
+  // Relations
+  leg               LegacyLeg           @relation(fields: [legId], references: [id])
+  checkpointActions LegacyCheckpointAction[]
+
+  @@map("checkpoints")
+}
+
+// Legacy Checkpoint Actions
+model LegacyCheckpointAction {
+  id                   Int       @id @default(autoincrement())
+  eventId              Int       @map("eventId")
+  checkpointId         Int       @map("checkpointId")
+  teamId               Int       @map("teamId")
+  actionType           String    @map("actionType")
+  actionTypeIndex      Int       @map("actionTypeIndex")
+  actionDateTime       DateTime? @map("actionDateTime")
+  actionTime           String?   @map("actionTime") // TIME type as string
+  onLayover            Int       @map("onLayover")
+  layoverHours         Int       @map("layoverHours")
+  scratched            Int
+  note                 String?
+  lastUpdateUserId     String    @map("lastUpdateUserId")
+  lastUpdateTimestamp  DateTime  @default(now()) @map("lastUpdateTimestamp")
+
+  // Relations
+  event      Event            @relation(fields: [eventId], references: [id])
+  checkpoint LegacyCheckpoint @relation(fields: [checkpointId], references: [id])
+
+  @@map("checkpointactions")
+}
+
+// Equipment Makes
+model EquipmentMake {
+  id   Int    @id @default(autoincrement())
+  name String
+
+  // Relations
+  participants LegacyParticipant[]
+
+  @@map("equipmentmakes")
+}
+
+// Sponsors
+model Sponsor {
+  id                Int    @id @default(autoincrement())
+  companyName       String? @map("companyName")
+  contactName       String? @map("contactName")
+  address1          String?
+  address2          String?
+  city              String?
+  state             String?
+  zipCode           String? @map("zipCode")
+  phone             String?
+  email             String?
+  website           String?
+
+  // Relations
+  participantSponsors ParticipantSponsor[]
+  teamSponsors        TeamSponsor[]
+
+  @@map("sponsors")
+}
+
+// Team Participants (junction table)
+model TeamParticipant {
+  teamId        Int     @map("teamId")
+  participantId Int     @map("participantId")
+  isCaptain     Boolean @default(false) @map("isCaptain")
+
+  // Relations
+  team        Team              @relation(fields: [teamId], references: [id])
+  participant LegacyParticipant @relation(fields: [participantId], references: [id])
+
+  @@id([teamId, participantId])
+  @@map("teamparticipants")
+}
+
+// Race Results
+model RaceResult {
+  id                      Int      @id @default(autoincrement())
+  eventId                 Int      @map("eventId")
+  position                Int
+  teamId                  Int      @default(0) @map("teamId")
+  teamScratched           Int      @default(0) @map("teamScratched")
+  teamStartingOrder       Int      @default(0) @map("teamStartingOrder")
+  teamNumber              Int      @default(0) @map("teamNumber")
+  teamParticipants        String   @map("teamParticipants")
+  statusMessage           String   @map("statusMessage")
+  layoverElapsed          Int      @default(0) @map("layoverElapsed")
+  layoverTotal            Int      @map("layoverTotal")
+  lastActionType          String   @map("lastActionType")
+  lastActionTime          DateTime @map("lastActionTime")
+  checkpointFrom          String   @map("checkpointFrom")
+  checkpointTo            String?  @map("checkpointTo")
+  totalSplitTime          Unsupported("interval")   @map("totalSplitTime") // INTERVAL type
+  totalAdjustmentTime     Unsupported("interval")   @map("totalAdjustmentTime") // INTERVAL type
+  totalTime               Unsupported("interval")   @map("totalTime") // INTERVAL type
+  totalMiles              Decimal  @map("totalMiles") @db.Decimal(9, 2)
+  milesPerHour            Decimal  @map("milesPerHour") @db.Decimal(9, 2)
+  lastNote                String?  @map("lastNote")
+  highestCheckpointNumber Int      @map("highestCheckpointNumber")
+  rowTimestamp            DateTime @map("rowTimestamp")
+
+  // Relations
+  event Event @relation(fields: [eventId], references: [id])
+  team  Team  @relation(fields: [teamId], references: [id])
+
+  @@map("raceresults")
+}
+
+// Participant History
+model ParticipantHistory {
+  id            Int      @id @default(autoincrement())
+  participantId Int      @map("participantId")
+  fieldName     String   @map("fieldName")
+  oldValue      String?  @map("oldValue")
+  newValue      String?  @map("newValue")
+  active        Int      @default(1)
+  dateCreated   DateTime @default(now()) @map("dateCreated")
+  dateUpdated   DateTime @default(now()) @map("dateUpdated")
+
+  // Relations
+  participant LegacyParticipant @relation(fields: [participantId], references: [id])
+
+  @@map("participanthistory")
+}
+
+// Participant Audits
+model ParticipantAudit {
+  id            Int       @id @default(autoincrement())
+  participantId Int       @map("participantId")
+  colValue      String    @map("colValue")
+  oldValue      String?   @map("oldValue")
+  newValue      String?   @map("newValue")
+  approved      Boolean   @default(false)
+  changedOn     DateTime? @map("changedOn")
+  approvedOn    DateTime? @map("approvedOn")
+
+  // Relations
+  participant LegacyParticipant @relation(fields: [participantId], references: [id])
+
+  @@map("participantaudits")
+}
+
+// Participant Sponsors (junction table)
+model ParticipantSponsor {
+  participantId Int @map("participantId")
+  sponsorId     Int @map("sponsorId")
+  sortOrder     Int @default(0) @map("sortOrder")
+
+  // Relations
+  participant LegacyParticipant @relation(fields: [participantId], references: [id])
+  sponsor     Sponsor           @relation(fields: [sponsorId], references: [id])
+
+  @@id([participantId, sponsorId])
+  @@map("participantsponsors")
+}
+
+// Team Sponsors (junction table)
+model TeamSponsor {
+  sponsorId Int @map("sponsorId")
+  teamId    Int @map("teamId")
+  sortOrder Int @default(0) @map("sortOrder")
+
+  // Relations
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id])
+  team    Team    @relation(fields: [teamId], references: [id])
+
+  @@id([sponsorId, teamId])
+  @@map("teamsponsors")
+}
+
+// ==============================================
+// ENUMS
+// ==============================================
+
+enum Role {
+  ADMIN
+  RACER
+}
+
+enum RaceStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum ParticipantStatus {
+  REGISTERED
+  STARTED
+  FINISHED
+  SCRATCHED
+}
+
+enum CheckpointAction {
+  CHECK_IN
+  CHECK_OUT
+  ADJUSTMENT
+}
